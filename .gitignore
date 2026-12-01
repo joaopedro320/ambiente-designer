@@ -1,0 +1,10 @@
+.env
+dados/
+backups/
+compartilhado/arquivos/*
+!compartilhado/arquivos/.gitkeep
+compartilhado/fontes/*
+!compartilhado/fontes/.gitkeep
+!compartilhado/fontes/LEIA-ME.md
+config/homepage/logs/
+.DS_Store

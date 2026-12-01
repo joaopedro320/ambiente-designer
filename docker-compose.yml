@@ -1,0 +1,291 @@
+# =============================================================================
+#  Ambiente Designer — stack open source de ferramentas de design
+# =============================================================================
+#
+#  Uso rápido:
+#    ./scripts/setup.sh                         # cria o .env com chaves seguras
+#    docker compose up -d                       # sobe o núcleo (portal, Penpot, etc.)
+#    docker compose --profile desktop up -d     # + Inkscape, GIMP e Krita no navegador
+#    docker compose --profile 3d up -d          # + Blender no navegador
+#    docker compose --profile completo up -d    # tudo
+#
+#  Todas as variáveis ficam no arquivo .env (veja .env.example).
+# =============================================================================
+
+name: ambiente-designer
+
+# ---------------------------------------------------------------------------
+# Blocos reutilizáveis
+# ---------------------------------------------------------------------------
+x-penpot-flags: &penpot-flags
+  # Flags de login/cadastro. Ajuste no .env (PENPOT_FLAGS).
+  PENPOT_FLAGS: ${PENPOT_FLAGS:-disable-email-verification enable-smtp disable-secure-session-cookies enable-login-with-password enable-registration enable-prepl-server enable-mcp}
+
+x-penpot-uri: &penpot-uri
+  PENPOT_PUBLIC_URI: ${PENPOT_PUBLIC_URI:-http://localhost:9001}
+
+x-penpot-body: &penpot-body
+  PENPOT_HTTP_SERVER_MAX_BODY_SIZE: 367001600
+  PENPOT_HTTP_SERVER_MAX_MULTIPART_BODY_SIZE: 367001600
+
+x-penpot-secret: &penpot-secret
+  PENPOT_SECRET_KEY: ${PENPOT_SECRET_KEY:?Rode ./scripts/setup.sh para gerar o .env}
+
+x-penpot-db: &penpot-db
+  PENPOT_DATABASE_URI: postgresql://penpot-postgres/penpot
+  PENPOT_DATABASE_USERNAME: penpot
+  PENPOT_DATABASE_PASSWORD: ${PENPOT_DB_PASSWORD:?Rode ./scripts/setup.sh para gerar o .env}
+
+# Configuração comum dos apps desktop (imagens LinuxServer.io / Selkies)
+x-desktop-app: &desktop-app
+  restart: unless-stopped
+  shm_size: "1gb"
+  networks: [estudio]
+  environment:
+    PUID: ${PUID:-1000}
+    PGID: ${PGID:-1000}
+    TZ: ${TZ:-America/Sao_Paulo}
+    CUSTOM_USER: ${DESKTOP_USER:-designer}
+    PASSWORD: ${DESKTOP_PASSWORD:?Rode ./scripts/setup.sh para gerar o .env}
+    LC_ALL: pt_BR.UTF-8
+    DISABLE_IPV6: ${SEM_IPV6:-}
+
+networks:
+  estudio:
+  penpot:
+
+volumes:
+  penpot_postgres:
+  penpot_assets:
+
+services:
+  # =========================================================================
+  #  PORTAL — página inicial com atalhos para todas as ferramentas
+  # =========================================================================
+  portal:
+    image: gethomepage/homepage:${HOMEPAGE_VERSION:-v2.8}
+    restart: unless-stopped
+    ports:
+      - "${PORTA_PORTAL:-8080}:3000"
+    volumes:
+      - ./config/homepage:/app/config
+      - ./config/icons:/app/public/icons:ro
+    environment:
+      HOMEPAGE_ALLOWED_HOSTS: ${HOMEPAGE_ALLOWED_HOSTS:-*}
+      HOMEPAGE_VAR_HOST: ${HOST_PUBLICO:-localhost}
+      HOMEPAGE_VAR_PORTA_PENPOT: ${PORTA_PENPOT:-9001}
+      HOMEPAGE_VAR_PORTA_EXCALIDRAW: ${PORTA_EXCALIDRAW:-3030}
+      HOMEPAGE_VAR_PORTA_ITTOOLS: ${PORTA_ITTOOLS:-8081}
+      HOMEPAGE_VAR_PORTA_PDF: ${PORTA_PDF:-8082}
+      HOMEPAGE_VAR_PORTA_MAILPIT: ${PORTA_MAILPIT:-8025}
+      HOMEPAGE_VAR_PORTA_INKSCAPE: ${PORTA_INKSCAPE:-3101}
+      HOMEPAGE_VAR_PORTA_GIMP: ${PORTA_GIMP:-3102}
+      HOMEPAGE_VAR_PORTA_KRITA: ${PORTA_KRITA:-3103}
+      HOMEPAGE_VAR_PORTA_BLENDER: ${PORTA_BLENDER:-3104}
+    networks: [estudio]
+
+  # =========================================================================
+  #  PENPOT — design de interfaces e protótipos (alternativa ao Figma)
+  # =========================================================================
+  penpot-frontend:
+    image: penpotapp/frontend:${PENPOT_VERSION:-2.18}
+    restart: unless-stopped
+    ports:
+      - "${PORTA_PENPOT:-9001}:8080"
+    volumes:
+      - penpot_assets:/opt/data/assets
+    depends_on:
+      - penpot-backend
+      - penpot-admin-console
+      - penpot-mcp
+      - penpot-exporter
+    networks: [penpot]
+    environment:
+      <<: [*penpot-flags, *penpot-body, *penpot-uri]
+      PENPOT_ADMIN_CONSOLE_URI: http://penpot-admin-console:3000
+      # SEM_IPV6=true no .env se a máquina não tiver IPv6 (erro "Address family not supported")
+      PENPOT_DISABLE_IPV6_LISTEN: ${SEM_IPV6:-false}
+
+  penpot-backend:
+    image: penpotapp/backend:${PENPOT_VERSION:-2.18}
+    restart: unless-stopped
+    volumes:
+      - penpot_assets:/opt/data/assets
+    depends_on:
+      penpot-postgres:
+        condition: service_healthy
+      penpot-valkey:
+        condition: service_healthy
+    networks: [penpot]
+    environment:
+      <<: [*penpot-flags, *penpot-uri, *penpot-body, *penpot-secret, *penpot-db]
+      PENPOT_ADMIN_CONSOLE_URI: http://penpot-admin-console:3000
+      PENPOT_REDIS_URI: redis://penpot-valkey/0
+      PENPOT_OBJECTS_STORAGE_BACKEND: fs
+      PENPOT_OBJECTS_STORAGE_FS_DIRECTORY: /opt/data/assets
+      PENPOT_TELEMETRY_ENABLED: ${PENPOT_TELEMETRY:-false}
+      # E-mail: por padrão vai para o Mailpit (caixa de teste local).
+      # Para produção, troque pelos dados do seu provedor SMTP no .env.
+      PENPOT_SMTP_DEFAULT_FROM: ${SMTP_FROM:-no-reply@ambiente-designer.local}
+      PENPOT_SMTP_DEFAULT_REPLY_TO: ${SMTP_FROM:-no-reply@ambiente-designer.local}
+      PENPOT_SMTP_HOST: ${SMTP_HOST:-penpot-mailpit}
+      PENPOT_SMTP_PORT: ${SMTP_PORT:-1025}
+      PENPOT_SMTP_USERNAME: ${SMTP_USER:-}
+      PENPOT_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      PENPOT_SMTP_TLS: ${SMTP_TLS:-false}
+      PENPOT_SMTP_SSL: ${SMTP_SSL:-false}
+
+  penpot-admin-console:
+    image: penpotapp/admin-console:${PENPOT_VERSION:-2.18}
+    restart: unless-stopped
+    depends_on:
+      penpot-postgres:
+        condition: service_healthy
+    networks: [penpot]
+    environment:
+      <<: [*penpot-uri, *penpot-secret, *penpot-db]
+      PENPOT_INTERNAL_URI: http://penpot-frontend:8080
+
+  # Servidor MCP do Penpot: permite que agentes de IA (ex.: Claude) leiam e
+  # editem arquivos do Penpot. Opcional, mas o frontend espera encontrá-lo.
+  penpot-mcp:
+    image: penpotapp/mcp:${PENPOT_VERSION:-2.18}
+    restart: unless-stopped
+    networks: [penpot]
+
+  penpot-exporter:
+    image: penpotapp/exporter:${PENPOT_VERSION:-2.18}
+    restart: unless-stopped
+    depends_on:
+      penpot-valkey:
+        condition: service_healthy
+    networks: [penpot]
+    environment:
+      <<: [*penpot-flags, *penpot-secret, *penpot-uri]
+      PENPOT_INTERNAL_URI: http://penpot-frontend:8080
+      PENPOT_REDIS_URI: redis://penpot-valkey/0
+
+  penpot-postgres:
+    image: postgres:15
+    restart: unless-stopped
+    stop_signal: SIGINT
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U penpot"]
+      interval: 2s
+      timeout: 10s
+      retries: 5
+      start_period: 2s
+    volumes:
+      - penpot_postgres:/var/lib/postgresql/data
+    networks: [penpot]
+    environment:
+      POSTGRES_INITDB_ARGS: --data-checksums
+      POSTGRES_DB: penpot
+      POSTGRES_USER: penpot
+      POSTGRES_PASSWORD: ${PENPOT_DB_PASSWORD:?Rode ./scripts/setup.sh para gerar o .env}
+
+  penpot-valkey:
+    image: valkey/valkey:8.1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep PONG"]
+      interval: 1s
+      timeout: 3s
+      retries: 5
+      start_period: 3s
+    networks: [penpot]
+    environment:
+      VALKEY_EXTRA_FLAGS: --maxmemory 128mb --maxmemory-policy volatile-lfu
+
+  # Caixa de e-mail de teste (convites e confirmações do Penpot caem aqui)
+  penpot-mailpit:
+    image: axllent/mailpit:v1.34
+    restart: unless-stopped
+    ports:
+      - "${PORTA_MAILPIT:-8025}:8025"
+    networks: [penpot]
+
+  # =========================================================================
+  #  EXCALIDRAW — quadro branco para rascunhos, fluxos e brainstorm
+  # =========================================================================
+  excalidraw:
+    image: excalidraw/excalidraw:latest
+    restart: unless-stopped
+    ports:
+      - "${PORTA_EXCALIDRAW:-3030}:80"
+    networks: [estudio]
+
+  # =========================================================================
+  #  IT-TOOLS — conversor de cores, gerador de QR code, base64, etc.
+  # =========================================================================
+  it-tools:
+    image: corentinth/it-tools:2024.10.22-7ca5933
+    restart: unless-stopped
+    ports:
+      - "${PORTA_ITTOOLS:-8081}:80"
+    networks: [estudio]
+
+  # =========================================================================
+  #  STIRLING-PDF — juntar, comprimir, converter e assinar PDFs
+  # =========================================================================
+  stirling-pdf:
+    image: stirlingtools/stirling-pdf:${STIRLING_VERSION:-3.5.0}
+    restart: unless-stopped
+    ports:
+      - "${PORTA_PDF:-8082}:8080"
+    environment:
+      LANGS: pt_BR
+      SYSTEM_DEFAULTLOCALE: pt-BR
+      DOCKER_ENABLE_SECURITY: "false"
+    volumes:
+      - ./compartilhado/fontes:/usr/share/fonts/compartilhadas:ro
+    networks: [estudio]
+
+  # =========================================================================
+  #  APPS DESKTOP NO NAVEGADOR  (perfil: desktop / 3d / completo)
+  #  Abra em https://<host>:<porta> e aceite o certificado autoassinado.
+  #  A pasta ./compartilhado/arquivos aparece como /arquivos em todos eles.
+  # =========================================================================
+  inkscape:
+    <<: *desktop-app
+    image: linuxserver/inkscape:${INKSCAPE_VERSION:-latest}
+    profiles: [desktop, completo]
+    ports:
+      - "${PORTA_INKSCAPE:-3101}:3001"
+    volumes:
+      - ./dados/inkscape:/config
+      - ./compartilhado/arquivos:/arquivos
+      - ./compartilhado/fontes:/usr/share/fonts/compartilhadas:ro
+
+  gimp:
+    <<: *desktop-app
+    image: linuxserver/gimp:${GIMP_VERSION:-latest}
+    profiles: [desktop, completo]
+    ports:
+      - "${PORTA_GIMP:-3102}:3001"
+    volumes:
+      - ./dados/gimp:/config
+      - ./compartilhado/arquivos:/arquivos
+      - ./compartilhado/fontes:/usr/share/fonts/compartilhadas:ro
+
+  krita:
+    <<: *desktop-app
+    image: linuxserver/krita:${KRITA_VERSION:-latest}
+    profiles: [desktop, completo]
+    ports:
+      - "${PORTA_KRITA:-3103}:3001"
+    volumes:
+      - ./dados/krita:/config
+      - ./compartilhado/arquivos:/arquivos
+      - ./compartilhado/fontes:/usr/share/fonts/compartilhadas:ro
+
+  blender:
+    <<: *desktop-app
+    image: linuxserver/blender:${BLENDER_VERSION:-latest}
+    profiles: [3d, completo]
+    ports:
+      - "${PORTA_BLENDER:-3104}:3001"
+    volumes:
+      - ./dados/blender:/config
+      - ./compartilhado/arquivos:/arquivos
+      - ./compartilhado/fontes:/usr/share/fonts/compartilhadas:ro

@@ -1,0 +1,42 @@
+# Atalhos do portal. Os endereços usam HOST_PUBLICO e as portas do .env.
+- Design:
+    - Penpot:
+        icon: /icons/penpot.svg
+        href: http://{{HOMEPAGE_VAR_HOST}}:{{HOMEPAGE_VAR_PORTA_PENPOT}}
+        description: Interfaces, protótipos e design system (alternativa ao Figma)
+    - Excalidraw:
+        icon: /icons/excalidraw.svg
+        href: http://{{HOMEPAGE_VAR_HOST}}:{{HOMEPAGE_VAR_PORTA_EXCALIDRAW}}
+        description: Quadro branco para rascunhos, fluxos e brainstorm
+    - Caixa de e-mail (Penpot):
+        icon: /icons/mailpit.svg
+        href: http://{{HOMEPAGE_VAR_HOST}}:{{HOMEPAGE_VAR_PORTA_MAILPIT}}
+        description: Convites e confirmações do Penpot enquanto não há SMTP
+
+- Utilitários:
+    - Stirling PDF:
+        icon: /icons/stirling-pdf.svg
+        href: http://{{HOMEPAGE_VAR_HOST}}:{{HOMEPAGE_VAR_PORTA_PDF}}
+        description: Juntar, comprimir, converter e assinar PDFs
+    - IT-Tools:
+        icon: /icons/it-tools.svg
+        href: http://{{HOMEPAGE_VAR_HOST}}:{{HOMEPAGE_VAR_PORTA_ITTOOLS}}
+        description: Conversor de cores, QR code, base64, lorem ipsum…
+
+- Apps desktop (navegador):
+    - Inkscape:
+        icon: /icons/inkscape.svg
+        href: https://{{HOMEPAGE_VAR_HOST}}:{{HOMEPAGE_VAR_PORTA_INKSCAPE}}
+        description: Vetores, logos e ilustração (perfil "desktop")
+    - GIMP:
+        icon: /icons/gimp.svg
+        href: https://{{HOMEPAGE_VAR_HOST}}:{{HOMEPAGE_VAR_PORTA_GIMP}}
+        description: Edição e tratamento de fotos (perfil "desktop")
+    - Krita:
+        icon: /icons/krita.svg
+        href: https://{{HOMEPAGE_VAR_HOST}}:{{HOMEPAGE_VAR_PORTA_KRITA}}
+        description: Pintura digital e ilustração (perfil "desktop")
+    - Blender:
+        icon: /icons/blender.svg
+        href: https://{{HOMEPAGE_VAR_HOST}}:{{HOMEPAGE_VAR_PORTA_BLENDER}}
+        description: 3D, mockups e animação (perfil "3d")

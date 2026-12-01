@@ -1,0 +1,11 @@
+- greeting:
+    text_size: xl
+    text: Bom trabalho, time!
+- datetime:
+    locale: pt-BR
+    format:
+      dateStyle: full
+      timeStyle: short
+- search:
+    provider: duckduckgo
+    target: _blank

@@ -1,0 +1,18 @@
+# Portal do Ambiente Designer — https://gethomepage.dev/configs/settings/
+title: Ambiente Designer
+description: Ferramentas open source de design do time
+language: pt-BR
+theme: dark
+color: slate
+headerStyle: clean
+hideVersion: true
+layout:
+  Design:
+    style: row
+    columns: 3
+  Utilitários:
+    style: row
+    columns: 3
+  Apps desktop (navegador):
+    style: row
+    columns: 4
